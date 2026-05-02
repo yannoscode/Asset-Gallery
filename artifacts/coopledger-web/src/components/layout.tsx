@@ -9,8 +9,13 @@ import {
   Menu,
   X,
   ShieldCheck,
+  Wallet,
+  WifiOff,
+  Loader2,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useBlockchainContext } from "@/hooks/BlockchainContext";
 
 const NAV_ITEMS = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
@@ -20,9 +25,58 @@ const NAV_ITEMS = [
   { name: "Nouvelle Tx", href: "/add-transaction", icon: PlusCircle },
 ];
 
+function MetaMaskButton() {
+  const { status, data, connect, disconnect } = useBlockchainContext();
+
+  if (status === "connecting") {
+    return (
+      <Button size="sm" disabled className="gap-2 text-xs">
+        <Loader2 className="w-3 h-3 animate-spin" />
+        Connexion...
+      </Button>
+    );
+  }
+
+  if (status === "wrong_network") {
+    return (
+      <Button size="sm" variant="destructive" onClick={connect} className="gap-2 text-xs">
+        <AlertTriangle className="w-3 h-3" />
+        Mauvais réseau
+      </Button>
+    );
+  }
+
+  if (status === "connected" && data) {
+    const short = data.userAddress.slice(0, 6) + "..." + data.userAddress.slice(-4);
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={disconnect}
+        className="gap-2 text-xs border-primary/30 text-primary hover:bg-primary/10"
+      >
+        <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+        {short}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      size="sm"
+      onClick={connect}
+      className="gap-2 text-xs bg-amber-500 hover:bg-amber-600 text-white border-none"
+    >
+      <Wallet className="w-3 h-3" />
+      Connecter MetaMask
+    </Button>
+  );
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { status, error } = useBlockchainContext();
 
   return (
     <div className="flex h-screen w-full bg-background overflow-hidden font-sans">
@@ -51,10 +105,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="p-4 border-t border-sidebar-border">
+        <div className="p-4 border-t border-sidebar-border space-y-3">
+          {/* MetaMask connect */}
+          <MetaMaskButton />
+
+          {/* Error */}
+          {error && status !== "connected" && (
+            <p className="text-[10px] text-destructive leading-tight">{error}</p>
+          )}
+
+          {/* Contract info */}
           <div className="bg-sidebar-accent rounded-md p-3 text-xs text-sidebar-accent-foreground/80 flex flex-col gap-1">
-            <span className="font-semibold text-sidebar-foreground">Contrat Coopératif</span>
-            <span className="font-mono opacity-80">0x00b0...62F54</span>
+            <div className="flex items-center gap-1.5">
+              {status === "connected"
+                ? <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                : <WifiOff className="w-3 h-3 opacity-50" />
+              }
+              <span className="font-semibold text-sidebar-foreground">Contrat Coopératif</span>
+            </div>
+            <span className="font-mono opacity-70 text-[10px] break-all">0x00b047673aCE660971cbc6A0EA75B75934d62F54</span>
+            <span className="text-[10px] opacity-50">Sepolia Testnet</span>
           </div>
         </div>
       </aside>
@@ -67,9 +137,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
           <span className="text-sidebar-foreground font-bold text-lg">CoopLedger</span>
         </div>
-        <Button variant="ghost" size="icon" className="text-sidebar-foreground" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
-          {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-        </Button>
+        <div className="flex items-center gap-2">
+          <MetaMaskButton />
+          <Button variant="ghost" size="icon" className="text-sidebar-foreground" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          </Button>
+        </div>
       </header>
 
       {/* Mobile Menu */}

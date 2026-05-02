@@ -10,6 +10,7 @@ import Ledger from "@/pages/ledger";
 import Governance from "@/pages/governance";
 import Members from "@/pages/members";
 import AddTransaction from "@/pages/add-transaction";
+import { BlockchainProvider } from "@/hooks/BlockchainContext";
 
 const queryClient = new QueryClient();
 
@@ -32,10 +33,12 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
+        <BlockchainProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <Router />
+          </WouterRouter>
+          <Toaster />
+        </BlockchainProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+/// @title CoopLedger — Registre blockchain pour coopératives agricoles togolaises
+/// @notice MIABE Hackathon 2026 · Projet T-02
+/// @dev Version sécurisée — failles corrigées (contrôle accès, réentrance, validation, seuil vote)
+
+contract CoopLedger {
+
+    // ─── FAILLE 3 CORRIGÉE : Protection contre la réentrance ─────────────────
+    bool private _locked;
+
+    modifier nonReentrant() {
+        require(!_locked, "Appel reentrant detecte");
+        _locked = true;
+        _;
+        _locked = false;
+    }
+
+    // ─── Structures ───────────────────────────────────────────────────────────
+
+    struct Transaction {
+        uint256 id;
+        string  description;
+        uint256 montant;
+        bool    estDepense;
+        string  categorie;
+        address auteur;
+        uint256 timestamp;
+        uint256 propositionId; // 0 si pas de vote requis
+    }
+
+    struct Proposition {
+        uint256 id;
+        string  description;
+        uint256 montant;
+        address proposeur;
+        uint256 timestampDebut;
+        uint256 timestampFin;
+        uint256 votesOui;
+        uint256 votesNon;
+        bool    executee;
+        bool    approuvee;
+        bool    transactionExecutee; // FAILLE 2 CORRIGÉE : verrou après exécution
+    }
+
+    // ─── État ─────────────────────────────────────────────────────────────────
+
+    address public president;
+    address public tresorier;
+
+    uint256 public solde;
+    uint256 public seuilVote = 200_000; // FCFA
+
+    uint256 private _txCount;
+    uint256 private _propCount;
+
+    mapping(uint256 => Transaction)  public transactions;
+    mapping(uint256 => Proposition)  public propositions;
+    mapping(address => bool)         public estMembre;
+    mapping(uint256 => mapping(address => bool)) public aVote;
+
+    address[] public membres;
+
+    // ─── Événements ───────────────────────────────────────────────────────────
+
+    event TransactionEnregistree(uint256 indexed id, string description, uint256 montant, bool estDepense, uint256 timestamp);
+    event PropositionCreee(uint256 indexed id, string description, uint256 montant, uint256 fin);
+    event VoteEnregistre(uint256 indexed propositionId, address votant, bool choix);
+    event PropositionCloturee(uint256 indexed id, bool approuvee, uint256 votesOui, uint256 votesNon);
+    event MembreAjoute(address membre);
+    event MembreRetire(address membre);
+    event FondsDeposes(address expediteur, uint256 montant);
+    event FondsRetires(address destinataire, uint256 montant);
+
+    // ─── Modificateurs ────────────────────────────────────────────────────────
+
+    modifier seulementPresident() {
+        require(msg.sender == president, "Seul le president peut faire ceci");
+        _;
+    }
+
+    modifier seulementTresorier() {
+        require(msg.sender == tresorier || msg.sender == president, "Acces refuse");
+        _;
+    }
+
+    modifier seulementMembre() {
+        require(estMembre[msg.sender], "Vous n'etes pas membre de la cooperative");
+        _;
+    }
+
+    // ─── Déploiement ──────────────────────────────────────────────────────────
+
+    constructor(address _tresorier) {
+        // FAILLE 4 CORRIGÉE : Validation des entrées du constructeur
+        require(_tresorier != address(0), "Adresse tresorier invalide");
+        require(_tresorier != msg.sender, "President et tresorier doivent etre differents");
+
+        president = msg.sender;
+        tresorier = _tresorier;
+        estMembre[msg.sender] = true;
+        estMembre[_tresorier] = true;
+        membres.push(msg.sender);
+        membres.push(_tresorier);
+    }
+
+    // ─── Gestion des membres ──────────────────────────────────────────────────
+
+    function ajouterMembre(address _membre) external seulementPresident {
+        // FAILLE 4 CORRIGÉE : Validation adresse
+        require(_membre != address(0), "Adresse invalide");
+        require(!estMembre[_membre], "Deja membre");
+        estMembre[_membre] = true;
+        membres.push(_membre);
+        emit MembreAjoute(_membre);
+    }
+
+    function retirerMembre(address _membre) external seulementPresident {
+        require(_membre != president, "Impossible de retirer le president");
+        require(_membre != tresorier, "Impossible de retirer le tresorier actif");
+        require(estMembre[_membre], "N'est pas membre");
+        estMembre[_membre] = false;
+        // Retirer du tableau
+        for (uint256 i = 0; i < membres.length; i++) {
+            if (membres[i] == _membre) {
+                membres[i] = membres[membres.length - 1];
+                membres.pop();
+                break;
+            }
+        }
+        emit MembreRetire(_membre);
+    }
+
+    function nombreMembres() external view returns (uint256) {
+        return membres.length;
+    }
+
+    // ─── Dépôt de fonds (FAILLE 5 CORRIGÉE) ──────────────────────────────────
+
+    /// @notice Permet de déposer des fonds dans la coopérative
+    receive() external payable {
+        solde += msg.value;
+        emit FondsDeposes(msg.sender, msg.value);
+    }
+
+    /// @notice Retrait sécurisé — pattern Checks-Effects-Interactions
+    /// @dev Nécessite une proposition approuvée (montant >= seuilVote)
+    function retirerFonds(
+        address payable _destinataire,
+        uint256 _montant,
+        uint256 _propositionId
+    ) external seulementTresorier nonReentrant {
+        // FAILLE 4 CORRIGÉE : Validations complètes
+        require(_destinataire != address(0), "Adresse destinataire invalide");
+        require(_montant > 0, "Montant doit etre superieur a zero");
+        require(solde >= _montant, "Solde insuffisant");
+
+        // FAILLE 2 CORRIGÉE : Si montant >= seuil, vérifier la proposition approuvée
+        if (_montant >= seuilVote) {
+            Proposition storage prop = propositions[_propositionId];
+            require(prop.approuvee, "Proposition non approuvee par les membres");
+            require(!prop.transactionExecutee, "Cette proposition a deja ete utilisee");
+            require(prop.montant == _montant, "Montant ne correspond pas a la proposition");
+            prop.transactionExecutee = true; // Verrou anti double-dépense
+        }
+
+        // Pattern Checks-Effects-Interactions : modifier l'état AVANT l'appel externe
+        solde -= _montant;
+
+        // Appel externe EN DERNIER (protégé aussi par nonReentrant)
+        (bool succes, ) = _destinataire.call{value: _montant}("");
+        require(succes, "Transfert echoue");
+
+        emit FondsRetires(_destinataire, _montant);
+    }
+
+    // ─── Enregistrement de transactions (comptabilité) ────────────────────────
+
+    /// @notice Enregistre une opération dans le registre comptable
+    function enregistrerTransaction(
+        string memory _description,
+        uint256 _montant,
+        bool _estDepense,
+        string memory _categorie,
+        uint256 _propositionId // 0 si entrée ou dépense sous le seuil
+    ) external seulementTresorier returns (uint256) {
+
+        // FAILLE 4 CORRIGÉE : Validation des entrées
+        require(_montant > 0, "Montant doit etre superieur a zero");
+        require(bytes(_description).length > 0, "Description ne peut pas etre vide");
+
+        // FAILLE 2 CORRIGÉE : Forcer le vote pour les grosses dépenses
+        if (_estDepense && _montant >= seuilVote) {
+            Proposition storage prop = propositions[_propositionId];
+            require(prop.approuvee, "Vote requis pour cette depense — proposition non approuvee");
+            require(!prop.transactionExecutee, "Cette proposition a deja ete utilisee");
+            require(prop.montant >= _montant, "Montant depasse ce qui a ete approuve");
+            prop.transactionExecutee = true;
+        }
+
+        if (_estDepense) {
+            require(solde >= _montant, "Solde insuffisant");
+            solde -= _montant;
+        } else {
+            solde += _montant;
+        }
+
+        _txCount++;
+        transactions[_txCount] = Transaction({
+            id:                 _txCount,
+            description:        _description,
+            montant:            _montant,
+            estDepense:         _estDepense,
+            categorie:          _categorie,
+            auteur:             msg.sender,
+            timestamp:          block.timestamp,
+            propositionId:      _propositionId
+        });
+
+        emit TransactionEnregistree(_txCount, _description, _montant, _estDepense, block.timestamp);
+        return _txCount;
+    }
+
+    // ─── Système de vote ──────────────────────────────────────────────────────
+
+    function proposerVote(
+        string memory _description,
+        uint256 _montant,
+        uint256 _dureesEnSecondes
+    ) external seulementTresorier returns (uint256) {
+
+        // FAILLE 4 CORRIGÉE : Validation complète des entrées
+        require(_montant > 0, "Montant doit etre superieur a zero");
+        require(_dureesEnSecondes >= 1 days, "Duree minimum : 1 jour");
+        require(_dureesEnSecondes <= 30 days, "Duree maximum : 30 jours");
+        require(bytes(_description).length > 0, "Description ne peut pas etre vide");
+
+        _propCount++;
+        propositions[_propCount] = Proposition({
+            id:                   _propCount,
+            description:          _description,
+            montant:              _montant,
+            proposeur:            msg.sender,
+            timestampDebut:       block.timestamp,
+            timestampFin:         block.timestamp + _dureesEnSecondes,
+            votesOui:             0,
+            votesNon:             0,
+            executee:             false,
+            approuvee:            false,
+            transactionExecutee:  false
+        });
+
+        emit PropositionCreee(_propCount, _description, _montant, block.timestamp + _dureesEnSecondes);
+        return _propCount;
+    }
+
+    function voter(uint256 _propositionId, bool _choix) external seulementMembre {
+        Proposition storage prop = propositions[_propositionId];
+
+        require(prop.id != 0, "Proposition inexistante");
+        require(block.timestamp < prop.timestampFin, "Vote termine");
+        require(!aVote[_propositionId][msg.sender], "Vous avez deja vote");
+        require(!prop.executee, "Proposition deja cloturee");
+
+        aVote[_propositionId][msg.sender] = true;
+
+        if (_choix) {
+            prop.votesOui++;
+        } else {
+            prop.votesNon++;
+        }
+
+        emit VoteEnregistre(_propositionId, msg.sender, _choix);
+    }
+
+    // FAILLE 1 CORRIGÉE : cloturerVote réservé au trésorier ou président
+    function cloturerVote(uint256 _propositionId) external seulementTresorier {
+        Proposition storage prop = propositions[_propositionId];
+
+        require(prop.id != 0, "Proposition inexistante");
+        require(block.timestamp >= prop.timestampFin, "Vote encore en cours");
+        require(!prop.executee, "Deja cloture");
+
+        prop.executee = true;
+        prop.approuvee = prop.votesOui > prop.votesNon;
+
+        emit PropositionCloturee(_propositionId, prop.approuvee, prop.votesOui, prop.votesNon);
+    }
+
+    // ─── Lecture des données ──────────────────────────────────────────────────
+
+    function nombreTransactions() external view returns (uint256) { return _txCount; }
+    function nombrePropositions() external view returns (uint256) { return _propCount; }
+
+    function dernieresTransactions(uint256 n) external view returns (Transaction[] memory) {
+        uint256 total = _txCount;
+        uint256 count = n < total ? n : total;
+        Transaction[] memory result = new Transaction[](count);
+        for (uint256 i = 0; i < count; i++) {
+            result[i] = transactions[total - i];
+        }
+        return result;
+    }
+
+    function propositionsActives() external view returns (Proposition[] memory) {
+        uint256 activeCount = 0;
+        for (uint256 i = 1; i <= _propCount; i++) {
+            if (!propositions[i].executee && block.timestamp < propositions[i].timestampFin) {
+                activeCount++;
+            }
+        }
+        Proposition[] memory result = new Proposition[](activeCount);
+        uint256 idx = 0;
+        for (uint256 i = 1; i <= _propCount; i++) {
+            if (!propositions[i].executee && block.timestamp < propositions[i].timestampFin) {
+                result[idx++] = propositions[i];
+            }
+        }
+        return result;
+    }
+
+    // ─── Administration ───────────────────────────────────────────────────────
+
+    function changerSeuil(uint256 _nouveauSeuil) external seulementPresident {
+        require(_nouveauSeuil > 0, "Seuil doit etre superieur a zero");
+        seuilVote = _nouveauSeuil;
+    }
+
+    function changerTresorier(address _nouveau) external seulementPresident {
+        require(_nouveau != address(0), "Adresse invalide");
+        require(estMembre[_nouveau], "Le nouveau tresorier doit etre membre");
+        tresorier = _nouveau;
+    }
+
+    function soldeContrat() external view returns (uint256) {
+        return address(this).balance;
+    }
+}
