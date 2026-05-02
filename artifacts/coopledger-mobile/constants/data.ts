@@ -175,7 +175,7 @@ export const MEMBERS: Member[] = [
   {
     id: "m1",
     nom: "Akossiwa Mensah",
-    adresseWallet: "0x4F92...86E2",
+    adresseWallet: "0x00b047673aCE660971cbc6A0EA75B75934d62F54",
     telephone: "+228 90 12 34 56",
     role: "Trésorière",
     dateAdhesion: "Jan 2021",
@@ -230,7 +230,7 @@ export const COOP_STATS = {
   quorumMoyen: 68,
   votesActifs: 3,
   budgetAlloue: 1375000,
-  contractAddress: "0x4F92...86E2",
+  contractAddress: "0x00b047673aCE660971cbc6A0EA75B75934d62F54",
   network: "Sepolia Testnet",
   membresActifs: 6,
 };

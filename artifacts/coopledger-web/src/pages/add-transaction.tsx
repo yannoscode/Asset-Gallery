@@ -169,7 +169,7 @@ export default function AddTransaction() {
                   </div>
                   <div className="col-span-2">
                     <p className="text-muted-foreground">Contrat Cible</p>
-                    <p className="font-mono text-xs mt-1 p-2 bg-muted rounded border border-border">0x4F92...86E2 (CoopLedger Main)</p>
+                    <p className="font-mono text-xs mt-1 p-2 bg-muted rounded border border-border">0x00b047673aCE660971cbc6A0EA75B75934d62F54 (CoopLedger Main)</p>
                   </div>
                 </div>
               </CardContent>

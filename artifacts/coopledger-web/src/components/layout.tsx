@@ -54,7 +54,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="p-4 border-t border-sidebar-border">
           <div className="bg-sidebar-accent rounded-md p-3 text-xs text-sidebar-accent-foreground/80 flex flex-col gap-1">
             <span className="font-semibold text-sidebar-foreground">Contrat Coopératif</span>
-            <span className="font-mono opacity-80">0x4F92...86E2</span>
+            <span className="font-mono opacity-80">0x00b0...62F54</span>
           </div>
         </div>
       </aside>

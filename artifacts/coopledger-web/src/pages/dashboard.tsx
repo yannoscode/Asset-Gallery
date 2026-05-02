@@ -65,7 +65,7 @@ export default function Dashboard() {
             </div>
             <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
               <ShieldCheck className="w-4 h-4 text-primary" />
-              <span>Verifié par contrat intelligent (0x4F92...86E2)</span>
+              <span>Verifié par contrat intelligent (0x00b047673aCE660971cbc6A0EA75B75934d62F54)</span>
             </div>
           </CardContent>
         </Card>
