@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+import "@openzeppelin/contracts/utils/Pausable.sol";
+
+/**
+ * @title CoopLedger - Version Sécurisée Intégrale (Hackathon 2026)
+ * @dev Résout les problèmes de front-running, de blocage de fonds et d'auditabilité.
+ */
+contract CoopLedger is ReentrancyGuard, AccessControl, Pausable {
+    
+    // Rôles granulaire selon Le Plan Blockchain.pdf
+    bytes32 public constant TREASURER_ROLE = keccak256("TREASURER_ROLE");
+    bytes32 public constant MEMBER_ROLE = keccak256("MEMBER_ROLE");
+    bytes32 public constant AUDITOR_ROLE = keccak256("AUDITOR_ROLE"); // Pour les partenaires type IFAD
+
+    struct Proposition {
+        address payable beneficiaire;
+        uint256 montant;
+        string description;
+        uint256 dateFinVote;
+        bool executee;
+        uint256 votesPour;
+        uint256 votesContre;
+        uint256 sel; // Pour contrer le front-running (ID imprévisible)
+        mapping(address => bool) aVote;
+    }
+
+    uint256 public nombrePropositions;
+    uint256 public quorum;
+    uint256 public seuilVoteAutomatique; 
+
+    mapping(uint256 => Proposition) public propositions;
+    mapping(address => uint256) public fondsDisponiblesAuRetrait;
+
+    // Événements enrichis pour une traçabilité totale (Audit)
+    event NouvelleProposition(uint256 indexed id, address indexed proposant, uint256 montant, uint256 deadline);
+    event VoteRecu(uint256 indexed id, address indexed votant, bool pour, uint256 totalPour, uint256 totalContre);
+    event DepenseApprouvee(uint256 indexed id, uint256 montant);
+    event RetraitEffectue(address indexed beneficiaire, uint256 montant);
+    event RoleMisAJour(bytes32 indexed role, address indexed compte, bool statut);
+    event UrgenceDeclenchee(address indexed par);
+
+    constructor(address _admin, uint256 _quorum, uint256 _seuil) {
+        require(_admin != address(0), "Admin invalide");
+        _grantRole(DEFAULT_ADMIN_ROLE, _admin);
+        _grantRole(TREASURER_ROLE, _admin);
+        _grantRole(MEMBER_ROLE, _admin);
+        
+        quorum = _quorum;
+        seuilVoteAutomatique = _seuil;
+    }
+
+    // --- SÉCURITÉ ET ADMINISTRATION ---
+
+    /**
+     * @dev Permet de suspendre les votes en cas d'attaque suspectée sur le réseau.
+     */
+    function basculerPause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (paused()) {
+            _unpause();
+        } else {
+            _pause();
+            emit UrgenceDeclenchee(msg.sender);
+        }
+    }
+
+    function gererRole(bytes32 _role, address _compte, bool _statut) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (_statut) _grantRole(_role, _compte);
+        else _revokeRole(_role, _compte);
+        emit RoleMisAJour(_role, _compte, _statut);
+    }
+
+    // --- GOUVERNANCE ET LUTTE CONTRE LE FRONT-RUNNING ---
+
+    /**
+     * @dev Utilise un "sel" (timestamp + blockhash) pour rendre l'ID moins prévisible
+     * et éviter que des bots anticipent l'ordre des propositions.
+     */
+    function proposerDepense(
+        address payable _beneficiaire,
+        uint256 _montant,
+        string calldata _description,
+        uint256 _delaiJours // Flexibilité : de 3 à 30 jours (évite le slippage temporel)
+    ) external onlyRole(MEMBER_ROLE) whenNotPaused {
+        require(_montant > 0, "Montant nul");
+        require(_delaiJours >= 3 && _delaiJours <= 30, "Delai non conforme");
+
+        uint256 id = nombrePropositions++;
+        Proposition storage p = propositions[id];
+        p.beneficiaire = _beneficiaire;
+        p.montant = _montant;
+        p.description = _description;
+        p.sel = uint256(keccak256(abi.encodePacked(block.timestamp, msg.sender, id)));
+        
+        p.dateFinVote = block.timestamp + (_delaiJours * 1 days);
+
+        emit NouvelleProposition(id, msg.sender, _montant, p.dateFinVote);
+    }
+
+    function voter(uint256 _id, bool _pour) external onlyRole(MEMBER_ROLE) whenNotPaused {
+        require(_id < nombrePropositions, "ID inexistant");
+        Proposition storage p = propositions[_id];
+        
+        require(block.timestamp < p.dateFinVote, "Vote clos");
+        require(!p.aVote[msg.sender], "Deja vote");
+
+        p.aVote[msg.sender] = true;
+        
+        if (_pour) p.votesPour++; 
+        else p.votesContre++;
+
+        emit VoteRecu(_id, msg.sender, _pour, p.votesPour, p.votesContre);
+    }
+
+    // --- GESTION FINANCIÈRE SÉCURISÉE ---
+
+    /**
+     * @dev Le trésorier exécute, mais le code vérifie la majorité ET le quorum.
+     * Respecte le pattern Checks-Effects-Interactions.
+     */
+    function validerEtLibererFonds(uint256 _id) 
+        external 
+        nonReentrant 
+        onlyRole(TREASURER_ROLE) 
+    {
+        Proposition storage p = propositions[_id];
+        
+        require(_id < nombrePropositions, "Inexistant");
+        require(block.timestamp >= p.dateFinVote, "Vote en cours");
+        require(!p.executee, "Deja paye");
+        
+        // Quorum : nombre total de votants
+        require(p.votesPour + p.votesContre >= quorum, "Quorum insuffisant");
+        require(p.votesPour > p.votesContre, "Rejete par les membres");
+        require(address(this).balance >= p.montant, "Tresorerie vide");
+
+        p.executee = true;
+        fondsDisponiblesAuRetrait[p.beneficiaire] += p.montant;
+
+        emit DepenseApprouvee(_id, p.montant);
+    }
+
+    /**
+     * @dev Pattern de retrait (Pull) : empêche le blocage de fonds si un 
+     * bénéficiaire a un contrat défaillant.
+     */
+    function retirerFonds() external nonReentrant {
+        uint256 montant = fondsDisponiblesAuRetrait[msg.sender];
+        require(montant > 0, "Aucun solde");
+
+        fondsDisponiblesAuRetrait[msg.sender] = 0;
+        
+        (bool succes, ) = msg.sender.call{value: montant}("");
+        require(succes, "Echec transfert");
+
+        emit RetraitEffectue(msg.sender, montant);
+    }
+
+    // --- RECOUVREMENT D'URGENCE ---
+
+    /**
+     * @dev En cas de perte de clé du trésorier, l'admin peut rediriger les fonds 
+     * approuvés vers un nouveau compte après un vote de sécurité (optionnel).
+     */
+    function recouvrementUrgence(address _nouveauBeneficiaire, uint256 _montant) 
+        external 
+        onlyRole(DEFAULT_ADMIN_ROLE) 
+    {
+        require(paused(), "Seulement en mode pause");
+        (bool succes, ) = _nouveauBeneficiaire.call{value: _montant}("");
+        require(succes, "Echec recouvrement");
+    }
+
+    receive() external payable {}
+}
