@@ -1,0 +1,44 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "eLrOtDlTBO_Y1egtHhT-G"
+uri = "file://artifacts/coopledger-mobile/assets/images/icon.png"
+type = "image"
+title = "coopledger app icon"
+
+[[generated]]
+id = "eccfUFUzUzXKBYgSpJtCb"
+uri = "file://artifacts/coopledger-mobile/assets/images/vote_rice.png"
+type = "image"
+title = "rice cooperative togo"
+
+[[generated]]
+id = "vGGUCgya_5deti-1p4l3k"
+uri = "file://artifacts/coopledger-mobile/assets/images/vote_tractor.png"
+type = "image"
+title = "tractor agriculture togo"
+
+[[generated]]
+id = "hrnra-wTTV4BajbiGIfkZ"
+uri = "file://artifacts/coopledger-mobile/assets/images/vote_fertilizer.png"
+type = "image"
+title = "fertilizer npk warehouse"
+
+[[generated]]
+id = "g_5vmWtBEFO6sio9dkHUO"
+uri = "file://artifacts/coopledger-web/public/images/rice-processing.png"
+type = "image"
+title = "Rice processing equipment"
+
+[[generated]]
+id = "ie3K0wOhCIOeWsWcDh7B_"
+uri = "file://artifacts/coopledger-web/public/images/tractor.png"
+type = "image"
+title = "Tractor machinery"
+
+[[generated]]
+id = "gZxPij_mI1oS9M7pyhHPk"
+uri = "file://artifacts/coopledger-web/public/images/fertilizer.png"
+type = "image"
+title = "Fertilizer NPK bags"

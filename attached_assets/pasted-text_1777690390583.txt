@@ -1,0 +1,35 @@
+ Agis en tant qu'Architecte Logiciel et Développeur Full-Stack Web3 expert. Je développe CoopLedger, une plateforme de gouvernance transparente pour les coopératives agricoles au Togo (Projet T-02 pour le MIABE Hackathon 2026).  
+Stack Technique imposée :
+
+Blockchain : Solidity, Smart Contracts, réseau Ethereum Sepolia.
+Stockage Décentralisé : IPFS via Pinata.
+Backend : Laravel API.
+Frontend Web (Admin) : React.
+Frontend Mobile (Membres) : Flutter.
+Objectif : Conçois l'architecture technique complète de la solution et génère les blocs de code principaux pour relier ces différentes technologies, en respectant les règles métier de CoopLedger.  
+Voici les missions spécifiques que tu dois accomplir :
+1. Smart Contracts (Solidity & Sepolia) :
+
+Génère un contrat CoopLedger.sol sécurisé pour gérer l'ajout des membres, l'enregistrement immuable des flux financiers, et le système de vote automatisé (déclenché si une dépense dépasse un certain seuil, ex: 200 000 FCFA).  
+Le contrat ne doit stocker que les données critiques (montants, adresses, hash IPFS de la transaction, résultats des votes) pour minimiser les frais de gas.
+2. Stockage Décentralisé (IPFS / Pinata) :
+
+Explique comment stocker les métadonnées lourdes (descriptions détaillées des achats, justifications, documents annexes) sur IPFS via l'API Pinata.
+Fournis un exemple de fonction (en JS/Node ou PHP) pour uploader un JSON sur Pinata et récupérer le CID (Hash) à envoyer au Smart Contract.
+3. Backend (Laravel API) :
+
+Propose la structure de l'API Laravel qui servira de pont entre les frontends (React/Flutter) et la Blockchain.
+Crée un contrôleur de base en Laravel permettant d'indexer les transactions publiques du Smart Contract (via un package comme web3.php ou via un service externe) pour affichage rapide sur les applications, et de gérer les profils utilisateurs hors-chaîne (noms, numéros de téléphone).
+4. Frontend Mobile (Flutter) & Web (React) :
+
+React (Dashboard ) : Tableau de bord web : solde,
+historique des transactions,
+graphiques par catégorie
+▸ Fonctionnalité de vote sur les décisions importantes avec résultats enregistrés sur blockchain
+Flutter (App Membres) : Propose la structure pour que les membres (comme les Femmes Vaillantes d'Anié) puissent s'authentifier, consulter le solde de la coopérative en temps réel via l'API Laravel, et signer une transaction pour voter (OUI/NON) directement depuis leur téléphone. Application mobile pour les
+membres (consultation du solde
++ participation aux votes)
+▸ Démonstration live :
+transaction enregistrée →
+visible par tous les membres en
+temps réel 
