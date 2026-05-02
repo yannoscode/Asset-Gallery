@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Platform,
   ScrollView,
@@ -15,6 +16,7 @@ import colors from "@/constants/colors";
 import { CONTRACT_SHORT } from "@/constants/blockchain";
 import { COOP_STATS, TRANSACTIONS, VOTE_PROPOSALS } from "@/constants/data";
 import { useSepoliaData } from "@/hooks/useSepoliaData";
+import { useBlockchainContext } from "@/hooks/BlockchainContext";
 
 const c = colors.light;
 
@@ -43,6 +45,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const blockchain = useSepoliaData();
+  const bc = useBlockchainContext();
 
   const [voteTime, setVoteTime] = useState({ h: 14, m: 22, s: 5 });
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -95,14 +98,45 @@ export default function HomeScreen() {
         <View style={styles.heroAddrRow}>
           <Feather name="lock" size={11} color="rgba(255,255,255,0.5)" />
           <Text style={styles.heroAddr}>{CONTRACT_SHORT}</Text>
-          <TouchableOpacity>
-            <Feather name="copy" size={12} color="rgba(255,255,255,0.4)" />
-          </TouchableOpacity>
         </View>
 
         <Text style={styles.heroSecured}>
           Secured by CoopLedger Protocol {blockchain.isVerified ? "· ✓ Vérifié" : "v2.4"}
         </Text>
+
+        {/* MetaMask connect strip */}
+        {bc.status === "connected" && bc.data ? (
+          <View style={styles.mmConnected}>
+            <Feather name="check-circle" size={12} color="#4ade80" />
+            <Text style={styles.mmConnectedText}>
+              {bc.data.userAddress.slice(0, 8)}…{bc.data.userAddress.slice(-6)}
+            </Text>
+            <View style={[styles.mmRoleBadge, bc.data.isMembre ? styles.mmRoleBadgeMembre : {}]}>
+              <Text style={styles.mmRoleBadgeText}>
+                {bc.data.isMembre ? "Membre ✓" : "Visiteur"}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={bc.disconnect} style={styles.mmDisconnect}>
+              <Feather name="log-out" size={11} color="rgba(255,255,255,0.5)" />
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={styles.mmConnectBtn}
+            onPress={bc.connect}
+            activeOpacity={0.8}
+            disabled={bc.status === "connecting"}
+          >
+            {bc.status === "connecting" ? (
+              <ActivityIndicator size="small" color={c.primary} />
+            ) : (
+              <Feather name="link" size={13} color={c.primary} />
+            )}
+            <Text style={styles.mmConnectText}>
+              {bc.status === "connecting" ? "Connexion…" : "Connecter MetaMask"}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {/* Buttons */}
         <View style={styles.heroBtns}>
@@ -112,7 +146,7 @@ export default function HomeScreen() {
             activeOpacity={0.85}
           >
             <Feather name="plus" size={16} color={c.primary} />
-            <Text style={styles.heroBtnPrimaryText}>Investir</Text>
+            <Text style={styles.heroBtnPrimaryText}>Proposer</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.heroBtnOutline}
@@ -355,8 +389,58 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: "Inter_400Regular",
     letterSpacing: 0.2,
-    marginBottom: 18,
+    marginBottom: 10,
   },
+
+  mmConnectBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderRadius: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  mmConnectText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    color: c.primary,
+  },
+  mmConnected: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    backgroundColor: "rgba(0,0,0,0.25)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 14,
+  },
+  mmConnectedText: {
+    fontSize: 11,
+    fontFamily: "Inter_500Medium",
+    color: "rgba(255,255,255,0.85)",
+    flex: 1,
+  },
+  mmRoleBadge: {
+    backgroundColor: "rgba(255,255,255,0.15)",
+    borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  mmRoleBadgeMembre: {
+    backgroundColor: "rgba(74,222,128,0.25)",
+  },
+  mmRoleBadgeText: {
+    fontSize: 10,
+    fontFamily: "Inter_600SemiBold",
+    color: "#ffffff",
+  },
+  mmDisconnect: {
+    padding: 4,
+  },
+
   heroBtns: {
     flexDirection: "row",
     gap: 12,

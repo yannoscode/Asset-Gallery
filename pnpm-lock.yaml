@@ -217,6 +217,10 @@ importers:
         version: 3.1.0
 
   artifacts/coopledger-mobile:
+    dependencies:
+      ethers:
+        specifier: ^6.16.0
+        version: 6.16.0
     devDependencies:
       '@babel/core':
         specifier: ^7.25.2
